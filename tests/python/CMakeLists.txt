@@ -329,6 +329,16 @@ add_blender_test(
 )
 
 add_blender_test(
+  script_pyapi_wm_properties_edit_convert
+  --python ${CMAKE_CURRENT_LIST_DIR}/bl_wm_properties_edit_convert.py
+)
+
+add_blender_test(
+  sequencer_color_strip_new_effect
+  --python ${CMAKE_CURRENT_LIST_DIR}/bl_sequencer_color_strip_new_effect.py
+)
+
+add_blender_test(
   script_pyapi_prop
   --python ${CMAKE_CURRENT_LIST_DIR}/bl_pyapi_prop.py
 )
