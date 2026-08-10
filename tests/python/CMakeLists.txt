@@ -429,6 +429,21 @@ add_blender_test(
   --python ${CMAKE_CURRENT_LIST_DIR}/bl_rna_accessors.py
 )
 
+add_blender_test(
+  script_pyapi_window_global_areas
+  --python ${CMAKE_CURRENT_LIST_DIR}/bl_pyapi_window_global_areas.py
+)
+
+add_blender_test(
+  nodes_stack_limit
+  --python ${CMAKE_CURRENT_LIST_DIR}/bl_nodes_stack_limit.py
+)
+
+add_blender_test(
+  cli_render_preflight
+  --python ${CMAKE_CURRENT_LIST_DIR}/bl_cli_render_preflight.py
+)
+
 # ------------------------------------------------------------------------------
 # BLEND IO & LINKING
 # ------------------------------------------------------------------------------
