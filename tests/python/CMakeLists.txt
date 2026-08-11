@@ -349,6 +349,11 @@ add_blender_test(
 )
 
 add_blender_test(
+  script_pyapi_error_paths
+  --python ${CMAKE_CURRENT_LIST_DIR}/bl_pyapi_error_paths.py
+)
+
+add_blender_test(
   imbuf_py_api
   --python ${CMAKE_CURRENT_LIST_DIR}/bl_imbuf_py_api.py
 )
@@ -1542,6 +1547,11 @@ if(TEST_SRC_DIR_EXISTS)
   add_blender_test(
     sequencer_strip_naming
     --python ${CMAKE_CURRENT_LIST_DIR}/sequencer_strip_naming.py
+  )
+
+  add_blender_test(
+    sequencer_editor_defaults
+    --python ${CMAKE_CURRENT_LIST_DIR}/bl_sequencer_editor_defaults.py
   )
 
   add_blender_test(
