@@ -369,6 +369,16 @@ add_blender_test(
 )
 
 add_blender_test(
+  script_pyapi_view_camera_roll
+  --python ${CMAKE_CURRENT_LIST_DIR}/bl_pyapi_view_camera_roll.py
+)
+
+add_blender_test(
+  object_instance_collection_cycle
+  --python ${CMAKE_CURRENT_LIST_DIR}/bl_object_instance_collection_cycle.py
+)
+
+add_blender_test(
   script_pyapi_annotations
   --python ${CMAKE_CURRENT_LIST_DIR}/bl_pyapi_annotations.py
 )
