@@ -159,36 +159,8 @@ static wmOperatorStatus graphview_cursor_invoke(bContext *C, wmOperator *op, con
   return OPERATOR_RUNNING_MODAL;
 }
 
-/* Modal event handling of cursor changing */
-static wmOperatorStatus graphview_cursor_modal(bContext *C, wmOperator *op, const wmEvent *event)
+static void graphview_cursor_scrubbing_end(bContext *C, wmOperator *op)
 {
-  Scene *scene = CTX_data_scene(C);
-
-  /* execute the events */
-  switch (event->type) {
-    case EVT_ESCKEY:
-      WM_event_add_notifier(C, NC_SCENE | ND_FRAME, scene);
-      break;
-
-    case MOUSEMOVE:
-      /* set the new values */
-      graphview_cursor_setprops(C, op, event);
-      graphview_cursor_apply(C, op);
-      return OPERATOR_RUNNING_MODAL; /* Scrubbing continues. */
-
-    case LEFTMOUSE:
-    case RIGHTMOUSE:
-    case MIDDLEMOUSE:
-      /* We check for either mouse-button to end, to work with all user keymaps. */
-      if (event->val == KM_RELEASE) {
-        WM_event_add_notifier(C, NC_SCENE | ND_FRAME, scene);
-      }
-      break;
-    default:
-      return OPERATOR_RUNNING_MODAL; /* Scrubbing continues. */
-  }
-
-  /* Scrubbing ended, so return the playback state to what it was before scrubbing started. */
   PreScrubbingState *pre_scrubbing = static_cast<PreScrubbingState *>(op->customdata);
   bScreen *screen = CTX_wm_screen(C);
   if (screen) {
@@ -199,8 +171,54 @@ static wmOperatorStatus graphview_cursor_modal(bContext *C, wmOperator *op, cons
 
   MEM_delete(pre_scrubbing);
   op->customdata = nullptr;
+}
 
-  return OPERATOR_FINISHED;
+/* Modal event handling of cursor changing */
+static wmOperatorStatus graphview_cursor_modal(bContext *C, wmOperator *op, const wmEvent *event)
+{
+  Scene *scene = CTX_data_scene(C);
+  wmOperatorStatus ret = OPERATOR_RUNNING_MODAL;
+
+  /* execute the events */
+  switch (event->type) {
+    case EVT_ESCKEY:
+      WM_event_add_notifier(C, NC_SCENE | ND_FRAME, scene);
+      ret = OPERATOR_FINISHED;
+      break;
+
+    case MOUSEMOVE:
+      /* set the new values */
+      graphview_cursor_setprops(C, op, event);
+      graphview_cursor_apply(C, op);
+      break;
+
+    case LEFTMOUSE:
+    case RIGHTMOUSE:
+    case MIDDLEMOUSE:
+      /* We check for either mouse-button to end, to work with all user keymaps.
+       * Only finish on release — a press must keep scrubbing active (same as
+       * ANIM_OT_change_frame), otherwise scrubbing ends early and playback may
+       * resume while the button is still held. */
+      if (event->val == KM_RELEASE) {
+        WM_event_add_notifier(C, NC_SCENE | ND_FRAME, scene);
+        ret = OPERATOR_FINISHED;
+      }
+      break;
+
+    default:
+      break;
+  }
+
+  if (ret != OPERATOR_RUNNING_MODAL) {
+    graphview_cursor_scrubbing_end(C, op);
+  }
+
+  return ret;
+}
+
+static void graphview_cursor_cancel(bContext *C, wmOperator *op)
+{
+  graphview_cursor_scrubbing_end(C, op);
 }
 
 static void GRAPH_OT_cursor_set(wmOperatorType *ot)
@@ -214,6 +232,7 @@ static void GRAPH_OT_cursor_set(wmOperatorType *ot)
   ot->exec = graphview_cursor_exec;
   ot->invoke = graphview_cursor_invoke;
   ot->modal = graphview_cursor_modal;
+  ot->cancel = graphview_cursor_cancel;
   ot->poll = graphview_cursor_poll;
 
   /* flags */
