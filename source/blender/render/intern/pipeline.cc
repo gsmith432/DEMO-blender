@@ -1240,11 +1240,20 @@ static void do_render_compositor(Render *re)
   VectorSet<Scene *> needed_scenes_to_render = get_scenes_that_needs_render_by_compositor(
       *re->pipeline_scene_eval);
 
+  /* Render Layers / Cryptomatte nodes store original Scene pointers, while Group Input adds the
+   * evaluated pipeline scene. Compare via the original so either form counts as needing a render.
+   */
+  bool pipeline_scene_needs_render = false;
+  for (Scene *scene : needed_scenes_to_render) {
+    if (DEG_get_original(scene) == re->scene) {
+      pipeline_scene_needs_render = true;
+      break;
+    }
+  }
+
   /* Render the pipeline scene because the compositor is disabled and thus we do a simple render,
    * or the compositor is enabled and requires the scene to be rendered. */
-  if (!is_compositor_enabled(*re->pipeline_scene_eval) ||
-      needed_scenes_to_render.contains(re->pipeline_scene_eval))
-  {
+  if (!is_compositor_enabled(*re->pipeline_scene_eval) || pipeline_scene_needs_render) {
     /* render the frames
      * it could be optimized to render only the needed view
      * but what if a scene has a different number of views
