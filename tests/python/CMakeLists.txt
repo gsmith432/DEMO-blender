@@ -1248,6 +1248,11 @@ add_blender_test(
   --python ${CMAKE_CURRENT_LIST_DIR}/compositing_node_group.py
 )
 
+add_blender_test(
+  compositor_nested_scenes
+  --python ${CMAKE_CURRENT_LIST_DIR}/bl_compositor_nested_scenes.py
+)
+
 # ------------------------------------------------------------------------------
 # GEOMETRY NODE TESTS
 # ------------------------------------------------------------------------------
