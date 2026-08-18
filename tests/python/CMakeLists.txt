@@ -369,6 +369,16 @@ add_blender_test(
 )
 
 add_blender_test(
+  grease_pencil_join_layer_anim
+  --python ${CMAKE_CURRENT_LIST_DIR}/bl_grease_pencil_join_layer_anim.py
+)
+
+add_blender_test(
+  liboverride_edit_mode
+  --python ${CMAKE_CURRENT_LIST_DIR}/bl_liboverride_edit_mode.py
+)
+
+add_blender_test(
   script_pyapi_annotations
   --python ${CMAKE_CURRENT_LIST_DIR}/bl_pyapi_annotations.py
 )
