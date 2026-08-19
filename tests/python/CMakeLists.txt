@@ -369,6 +369,16 @@ add_blender_test(
 )
 
 add_blender_test(
+  compositor_forward_compat_composite
+  --python ${CMAKE_CURRENT_LIST_DIR}/bl_compositor_forward_compat_composite.py
+)
+
+add_blender_test(
+  geo_attribute_domain_size
+  --python ${CMAKE_CURRENT_LIST_DIR}/bl_geo_attribute_domain_size.py
+)
+
+add_blender_test(
   script_pyapi_annotations
   --python ${CMAKE_CURRENT_LIST_DIR}/bl_pyapi_annotations.py
 )
