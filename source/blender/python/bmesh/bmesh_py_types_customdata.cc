@@ -441,7 +441,13 @@ static PyObject *bpy_bmlayeritem_copy_from(BPy_BMLayerItem *self, BPy_BMLayerIte
   }
 
   BPY_BM_CHECK_OBJ(self);
-  BPY_BM_CHECK_SOURCE_OBJ(self->bm, error_prefix, value);
+  /* Layer items are not BMElems; use the same validity check as layers.remove(). */
+  BPY_BM_CHECK_OBJ(value);
+
+  if (self->bm != value->bm) {
+    PyErr_Format(PyExc_ValueError, "%s: BMesh data is from another mesh", error_prefix);
+    return nullptr;
+  }
 
   if ((self->htype != value->htype) || (self->type != value->type)) {
     PyErr_Format(PyExc_ValueError, "%s: layer type mismatch", error_prefix);

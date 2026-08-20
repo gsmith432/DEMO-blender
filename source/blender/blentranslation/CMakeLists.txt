@@ -60,6 +60,18 @@ endif()
 blender_add_lib(bf_blentranslation "${SRC}" "${INC}" "${INC_SYS}" "${LIB}")
 add_library(bf::blentranslation ALIAS bf_blentranslation)
 
+if(WITH_GTESTS)
+  set(TEST_SRC
+    tests/BLT_date_string_test.cc
+  )
+  set(TEST_INC
+  )
+  set(TEST_LIB
+    bf::blentranslation
+  )
+  blender_add_test_suite_lib(blentranslation "${TEST_SRC}" "${INC};${TEST_INC}" "${INC_SYS}" "${LIB};${TEST_LIB}")
+endif()
+
 if(WITH_INTERNATIONAL)
   add_subdirectory(msgfmt)
 endif()
