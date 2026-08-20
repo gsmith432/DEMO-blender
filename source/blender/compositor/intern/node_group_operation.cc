@@ -245,9 +245,11 @@ void NodeGroupOperation::evaluate_pixel_compile_unit(CompileState &compile_state
   /* Pixel operations might have limitations on the number of outputs or inputs they can have, so
    * we might have to split the compile unit into smaller units to workaround this limitation. In
    * practice, splitting will almost always never happen due to the scheduling strategy we use, so
-   * the base case remains fast. */
-  if (compile_state.pixel_compile_unit_has_too_many_outputs(are_node_previews_needed) ||
-      compile_state.pixel_compile_unit_has_too_many_inputs())
+   * the base case remains fast. Only split when there is more than one node; a single-node unit
+   * that still exceeds limits would recurse forever (split_index becomes 0). */
+  if (compile_unit.size() > 1 &&
+      (compile_state.pixel_compile_unit_has_too_many_outputs(are_node_previews_needed) ||
+       compile_state.pixel_compile_unit_has_too_many_inputs()))
   {
     const int split_index = compile_unit.size() / 2;
     const PixelCompileUnit start_compile_unit(compile_unit.as_span().take_front(split_index));
