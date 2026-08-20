@@ -860,6 +860,64 @@ class TestBMeshOperators(unittest.TestCase):
         self.assertEqual(unique_coords_pair[False], unique_coords_pair[True])
 
 
+# ------------------------------------------------------------------------------
+# Custom-Data Layer copy_from
+
+class TestBMeshLayerCopyFrom(unittest.TestCase):
+    """BMLayerItem.copy_from must raise cleanly on mismatch without mutating data.
+
+    ``23ab15b4173`` fixed type-mismatch falling through into the copy. A follow-up
+    testability fix uses ``BPY_BM_CHECK_OBJ`` for the source layer (layer items are
+    not BMElems, so ``BPY_BM_CHECK_SOURCE_OBJ`` asserted in release-assert builds).
+    """
+
+    def setUp(self):
+        self.bm = bmesh.new()
+        v0 = self.bm.verts.new((0.0, 0.0, 0.0))
+        v1 = self.bm.verts.new((1.0, 0.0, 0.0))
+        v2 = self.bm.verts.new((0.0, 1.0, 0.0))
+        self.bm.faces.new((v0, v1, v2))
+        self.layer_a = self.bm.verts.layers.float.new("A")
+        self.layer_b = self.bm.verts.layers.float.new("B")
+        for vert in self.bm.verts:
+            vert[self.layer_a] = 3.5
+            vert[self.layer_b] = -1.0
+
+    def tearDown(self):
+        self.bm.free()
+
+    def test_copy_matching_layers(self):
+        self.layer_b.copy_from(self.layer_a)
+        self.assertEqual([vert[self.layer_b] for vert in self.bm.verts], [3.5, 3.5, 3.5])
+
+    def test_copy_self_is_noop(self):
+        self.layer_a.copy_from(self.layer_a)
+        self.assertEqual([vert[self.layer_a] for vert in self.bm.verts], [3.5, 3.5, 3.5])
+
+    def test_type_mismatch_preserves_destination(self):
+        layer_int = self.bm.verts.layers.int.new("I")
+        with self.assertRaisesRegex(ValueError, "layer type mismatch"):
+            self.layer_b.copy_from(layer_int)
+        self.assertEqual([vert[self.layer_b] for vert in self.bm.verts], [-1.0, -1.0, -1.0])
+
+    def test_htype_mismatch_preserves_destination(self):
+        face_float = self.bm.faces.layers.float.new("FF")
+        with self.assertRaisesRegex(ValueError, "layer type mismatch"):
+            self.layer_b.copy_from(face_float)
+        self.assertEqual([vert[self.layer_b] for vert in self.bm.verts], [-1.0, -1.0, -1.0])
+
+    def test_other_mesh_raises(self):
+        other = bmesh.new()
+        try:
+            other.verts.new((0.0, 0.0, 0.0))
+            other_layer = other.verts.layers.float.new("Other")
+            with self.assertRaisesRegex(ValueError, "another mesh"):
+                self.layer_b.copy_from(other_layer)
+            self.assertEqual([vert[self.layer_b] for vert in self.bm.verts], [-1.0, -1.0, -1.0])
+        finally:
+            other.free()
+
+
 def main():
     import sys
     sys.argv = [__file__] + (sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
