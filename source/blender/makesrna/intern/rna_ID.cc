@@ -407,6 +407,28 @@ static PointerRNA rna_ID_original_get(PointerRNA *ptr)
   return RNA_id_pointer_create(DEG_get_original(id));
 }
 
+/**
+ * `ID.deep_hash` is a fixed-size binary digest (not a null-terminated C string).
+ * Custom accessors are required: generated `string_sdna` getters use `strlen`/`strcpy`,
+ * which truncate on embedded NUL bytes and read past the 16-byte buffer when none exist.
+ */
+static void rna_ID_deep_hash_get(PointerRNA *ptr, char *value)
+{
+  const ID *id = static_cast<const ID *>(ptr->data);
+  if (id->deep_hash.is_null()) {
+    value[0] = '\0';
+    return;
+  }
+  memcpy(value, id->deep_hash.data, sizeof(IDHash));
+  value[sizeof(IDHash)] = '\0';
+}
+
+static int rna_ID_deep_hash_length(PointerRNA *ptr)
+{
+  const ID *id = static_cast<const ID *>(ptr->data);
+  return id->deep_hash.is_null() ? 0 : int(sizeof(IDHash));
+}
+
 short RNA_type_to_ID_code(const StructRNA *type)
 {
   const StructRNA *base_type = RNA_struct_base_child_of(type, RNA_ID);
@@ -2426,7 +2448,9 @@ static void rna_def_ID(BlenderRNA *brna)
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
 
   prop = RNA_def_property(srna, "deep_hash", PROP_STRING, PROP_BYTESTRING);
-  RNA_def_property_string_sdna(prop, nullptr, "deep_hash.data");
+  RNA_def_property_string_funcs(prop, "rna_ID_deep_hash_get", "rna_ID_deep_hash_length", nullptr);
+  /* Content is sizeof(IDHash) bytes; RNA maxlength is exclusive of the trailing NUL. */
+  RNA_def_property_string_maxlength(prop, sizeof(IDHash) + 1);
   RNA_def_property_ui_text(
       prop,
       "Linked Packed Deep Hash",
