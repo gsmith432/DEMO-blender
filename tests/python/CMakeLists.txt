@@ -339,6 +339,11 @@ add_blender_test(
 )
 
 add_blender_test(
+  script_id_deep_hash
+  --python ${CMAKE_CURRENT_LIST_DIR}/bl_id_deep_hash.py
+)
+
+add_blender_test(
   script_pyapi_text
   --python ${CMAKE_CURRENT_LIST_DIR}/bl_pyapi_text.py
 )
