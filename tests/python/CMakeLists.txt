@@ -440,6 +440,16 @@ add_blender_test(
 )
 
 add_blender_test(
+  blendfile_zstd_compress
+  --python ${CMAKE_CURRENT_LIST_DIR}/bl_blendfile_zstd_compress.py
+)
+
+add_blender_test(
+  sequencer_origin_resolution
+  --python ${CMAKE_CURRENT_LIST_DIR}/bl_sequencer_origin_resolution.py
+)
+
+add_blender_test(
   blendfile_autosave
   --python ${CMAKE_CURRENT_LIST_DIR}/bl_blendfile_autosave.py --
   --src-test-dir ${TEST_SRC_DIR}/io_tests/blend_autosave/
