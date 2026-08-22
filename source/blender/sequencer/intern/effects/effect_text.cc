@@ -1086,9 +1086,12 @@ static SeqResult do_text_effect(const RenderData *context,
   SeqResult out = prepare_effect_imbufs(context, {}, {}, false);
   TextVars *data = static_cast<TextVars *>(strip->effectdata);
 
-  /* Guard against parallel accesses to the fonts map. */
-  std::lock_guard font_map_lock(g_font_map.mutex);
+  /* Lock runtime before the font map. Other call sites (UI edit/draw, strip
+   * transform) hold text_runtime_mutex then may load fonts (locking
+   * g_font_map.mutex). Taking font_map first here caused an ABBA deadlock
+   * with prefetch/background text rendering (#162744). */
   std::lock_guard text_runtime_lock(text_runtime_mutex);
+  std::lock_guard font_map_lock(g_font_map.mutex);
 
   text_effect_update_runtime(context, *data, {out.image->x, out.image->y});
   const int font = data->runtime->font;
