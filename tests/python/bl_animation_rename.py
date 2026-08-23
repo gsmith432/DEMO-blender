@@ -159,6 +159,123 @@ class PoseBoneRenameTest(unittest.TestCase):
             self.assertEqual(fcurve.data_path, f'pose.bones[\"{_BONE_NAME_A}"].location')
 
 
+class VSEStripRenameTest(unittest.TestCase):
+    """Strip rename must remap Scene FCurves and driver targets (#160988 unreported VSE case)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        bpy.ops.wm.read_homefile(use_factory_startup=True)
+        self.scene = bpy.context.scene
+        self.scene.sequence_editor_create()
+        self.strips = self.scene.sequence_editor.strips
+
+    def test_rename_strip_updates_fcurve_and_cross_id_driver(self) -> None:
+        strip = self.strips.new_effect(
+            name="ColorA", type='COLOR', channel=1, frame_start=1, length=10)
+        other = self.strips.new_effect(
+            name="ColorB", type='COLOR', channel=2, frame_start=1, length=10)
+
+        strip.keyframe_insert("blend_alpha", frame=1)
+        action = self.scene.animation_data.action
+        fcurve = action.layers[0].strips[0].channelbags[0].fcurves[0]
+        self.assertEqual(
+            fcurve.data_path,
+            'sequence_editor.strips_all["ColorA"].blend_alpha')
+
+        # Driver on another strip in the same scene.
+        strip_driver = other.driver_add("blend_alpha")
+        _set_up_driver(
+            strip_driver.driver,
+            self.scene,
+            'sequence_editor.strips_all["ColorA"].blend_alpha')
+
+        # Driver on a different ID (covers DriverMap cross-ID remapping).
+        cube = bpy.data.objects["Cube"]
+        cube_driver = cube.driver_add("location", 0)
+        _set_up_driver(
+            cube_driver.driver,
+            self.scene,
+            'sequence_editor.strips_all["ColorA"].blend_alpha')
+
+        strip.name = "ColorA_renamed"
+
+        self.assertEqual(strip.name, "ColorA_renamed")
+        self.assertEqual(
+            fcurve.data_path,
+            'sequence_editor.strips_all["ColorA_renamed"].blend_alpha')
+        self.assertEqual(
+            strip_driver.driver.variables[0].targets[0].data_path,
+            'sequence_editor.strips_all["ColorA_renamed"].blend_alpha')
+        self.assertEqual(
+            cube_driver.driver.variables[0].targets[0].data_path,
+            'sequence_editor.strips_all["ColorA_renamed"].blend_alpha')
+        # Unrelated strip driver path must stay put.
+        self.assertEqual(
+            strip_driver.data_path,
+            'sequence_editor.strips_all["ColorB"].blend_alpha')
+
+
+class ModifierRenameTest(unittest.TestCase):
+    """Modifier rename must remap Object FCurves and cross-ID driver targets."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        bpy.ops.wm.read_homefile(use_factory_startup=True)
+        self.obj = bpy.data.objects["Cube"]
+        # ARRAY is available in lite builds (unlike SUBSURF / OpenSubdiv).
+        self.mod = self.obj.modifiers.new("ArrayA", 'ARRAY')
+
+    def test_rename_modifier_updates_fcurve_and_cross_id_driver(self) -> None:
+        self.mod.keyframe_insert("count")
+        action = self.obj.animation_data.action
+        fcurve = action.layers[0].strips[0].channelbags[0].fcurves[0]
+        self.assertEqual(fcurve.data_path, 'modifiers["ArrayA"].count')
+
+        local_driver = self.obj.driver_add("location", 2)
+        _set_up_driver(local_driver.driver, self.obj, 'modifiers["ArrayA"].count')
+
+        camera = bpy.data.objects["Camera"]
+        camera_driver = camera.driver_add("location", 0)
+        _set_up_driver(camera_driver.driver, self.obj, 'modifiers["ArrayA"].count')
+
+        self.mod.name = "ArrayRenamed"
+
+        self.assertEqual(fcurve.data_path, 'modifiers["ArrayRenamed"].count')
+        self.assertEqual(
+            local_driver.driver.variables[0].targets[0].data_path,
+            'modifiers["ArrayRenamed"].count')
+        self.assertEqual(
+            camera_driver.driver.variables[0].targets[0].data_path,
+            'modifiers["ArrayRenamed"].count')
+
+
+class ShapeKeyRenameTest(unittest.TestCase):
+    """Shape key rename must remap Key FCurves and Object driver targets."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        bpy.ops.wm.read_homefile(use_factory_startup=True)
+        self.obj = bpy.data.objects["Cube"]
+        self.obj.shape_key_add(name="Basis")
+        self.key_block = self.obj.shape_key_add(name="KeyA")
+        self.key = self.obj.data.shape_keys
+
+    def test_rename_shape_key_updates_fcurve_and_object_driver(self) -> None:
+        self.key_block.keyframe_insert("value")
+        action = self.key.animation_data.action
+        fcurve = action.layers[0].strips[0].channelbags[0].fcurves[0]
+        self.assertEqual(fcurve.data_path, 'key_blocks["KeyA"].value')
+
+        obj_driver = self.obj.driver_add("location", 0)
+        _set_up_driver(obj_driver.driver, self.key, 'key_blocks["KeyA"].value')
+
+        self.key_block.name = "KeyRenamed"
+
+        self.assertEqual(fcurve.data_path, 'key_blocks["KeyRenamed"].value')
+        self.assertEqual(
+            obj_driver.driver.variables[0].targets[0].data_path,
+            'key_blocks["KeyRenamed"].value')
+
 if __name__ == "__main__":
     import sys
     sys.argv = [__file__] + (sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
