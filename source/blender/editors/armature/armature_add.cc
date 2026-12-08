@@ -24,6 +24,7 @@
 #include "BLI_string.hh"
 #include "BLI_string_utf8.hh"
 #include "BLI_string_utils.hh"
+#include "BLI_vector.hh"
 
 #include "BLT_translation.hh"
 
@@ -536,14 +537,17 @@ static void update_duplicate_action_constraint_settings(
     animrig::Action &action = act->wrap();
     animrig::Channelbag *cbag = animrig::channelbag_for_action_slot(action,
                                                                     act_con->action_slot_handle);
-    Span<FCurve *> fcurves = {};
+    /* Gather matching F-Curves first: #Channelbag::fcurve_clone appends and can reallocate the
+     * Channelbag F-Curve array, which would invalidate a Span over that storage mid-loop. */
+    Vector<const FCurve *> fcurves = {};
     if (cbag) {
-      fcurves = cbag->fcurves();
+      for (const FCurve *fcurve : cbag->fcurves()) {
+        if (animrig::fcurve_matches_collection_path(*fcurve, "pose.bones[", orig_bone->name)) {
+          fcurves.append(fcurve);
+        }
+      }
     }
     for (const FCurve *old_fcurve : fcurves) {
-      if (!animrig::fcurve_matches_collection_path(*old_fcurve, "pose.bones[", orig_bone->name)) {
-        continue;
-      }
       const char *new_path = BLI_string_replaceN(
           old_fcurve->rna_path, orig_bone->name, dup_bone->name);
       FCurve &new_curve = cbag->fcurve_clone(

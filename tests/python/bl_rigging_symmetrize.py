@@ -327,6 +327,57 @@ class ArmatureSymmetrizeTargetsTest(unittest.TestCase):
         symm_constraint = self.arm_ob.pose.bones["test.r"].constraints[0]
         self.assertEqual(symm_constraint.subtarget, "invalid_subtarget")
 
+    def test_symmetrize_action_constraint_animation(self):
+        # Regression: cloning Action-constraint F-Curves while iterating the Channelbag Span
+        # reallocated that array and caused a use-after-free when multiple bone channels matched.
+        bpy.ops.object.mode_set(mode='POSE')
+        pose_bone_l = self.arm_ob.pose.bones["test.l"]
+
+        action = bpy.data.actions.new("ActionConstraintSymmetrize")
+        slot = action.slots.new(id_type='OBJECT', name="Slot")
+        layer = action.layers.new(name="Layer")
+        strip = layer.strips.new(type='KEYFRAME')
+        channelbag = strip.channelbags.new(slot)
+
+        bone_path = 'pose.bones["test.l"]'
+        for index, value in ((0, 1.0), (1, 2.0), (2, 3.0)):
+            fcurve = channelbag.fcurves.new(data_path=f"{bone_path}.location", index=index)
+            fcurve.keyframe_points.insert(1.0, value)
+            fcurve.keyframe_points.insert(10.0, value * 2.0)
+        # Non-matching channel keeps the Span/Vector non-trivial after cloning matches.
+        extra = channelbag.fcurves.new(data_path="location", index=0)
+        extra.keyframe_points.insert(1.0, 0.0)
+
+        constraint = pose_bone_l.constraints.new("ACTION")
+        constraint.action = action
+        constraint.action_slot = slot
+        constraint.frame_start = 1
+        constraint.frame_end = 10
+
+        bpy.ops.object.mode_set(mode='EDIT')
+        set_edit_bone_selected(self.arm.edit_bones["test.l"], True)
+        bpy.ops.armature.symmetrize()
+        self.assertEqual(len(self.arm.edit_bones), 2, "Bone should have been symmetrized")
+        self.assertTrue("test.r" in self.arm.edit_bones)
+
+        mirrored_paths = {
+            fcurve.data_path
+            for fcurve in channelbag.fcurves
+            if 'pose.bones["test.r"]' in fcurve.data_path
+        }
+        self.assertEqual(
+            mirrored_paths,
+            {'pose.bones["test.r"].location'},
+            "Action constraint bone F-Curves should be cloned for the mirrored bone",
+        )
+        # X location is flipped for the mirrored bone; Y/Z keep their values.
+        x_curve = channelbag.fcurves.find('pose.bones["test.r"].location', index=0)
+        y_curve = channelbag.fcurves.find('pose.bones["test.r"].location', index=1)
+        self.assertIsNotNone(x_curve)
+        self.assertIsNotNone(y_curve)
+        self.assertAlmostEqual(x_curve.evaluate(1.0), -1.0)
+        self.assertAlmostEqual(y_curve.evaluate(1.0), 2.0)
+
 
 class ArmatureSymmetrizeCollectionAssignments(unittest.TestCase):
     arm_ob: bpy.types.Object
