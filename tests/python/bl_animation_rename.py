@@ -159,6 +159,223 @@ class PoseBoneRenameTest(unittest.TestCase):
             self.assertEqual(fcurve.data_path, f'pose.bones[\"{_BONE_NAME_A}"].location')
 
 
+def _channelbag_fcurves(id_data: bpy.types.ID):
+    """Return the first channelbag fcurves for ``id_data``'s Action."""
+    action = id_data.animation_data.action
+    return action.layers[0].strips[0].channelbags[0].fcurves
+
+
+class MaskLayerRenameTest(unittest.TestCase):
+    """Mask layer rename must remap FCurves and cross-ID driver targets under layers[...]."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        bpy.ops.wm.read_homefile(use_factory_startup=True)
+        self.mask = bpy.data.masks.new("TestMask")
+        self.layer = self.mask.layers.new(name="LayerA")
+        self.other_layer = self.mask.layers.new(name="LayerB")
+        self.driver_obj = bpy.data.objects.new("MaskDriverCarrier", None)
+        bpy.context.scene.collection.objects.link(self.driver_obj)
+
+    def test_rename_mask_layer_animation_and_driver(self) -> None:
+        self.layer.keyframe_insert("alpha")
+        self.other_layer.keyframe_insert("alpha")
+        fcurves = _channelbag_fcurves(self.mask)
+        paths = {fcu.data_path for fcu in fcurves}
+        self.assertEqual(paths, {'layers["LayerA"].alpha', 'layers["LayerB"].alpha'})
+
+        fcu = self.driver_obj.driver_add("location", 0)
+        _set_up_driver(fcu.driver, self.mask, 'layers["LayerA"].alpha')
+
+        self.layer.name = "LayerA_Renamed"
+
+        paths = {fcu.data_path for fcu in fcurves}
+        self.assertEqual(paths, {'layers["LayerA_Renamed"].alpha', 'layers["LayerB"].alpha'})
+        self.assertEqual(
+            fcu.driver.variables[0].targets[0].data_path,
+            'layers["LayerA_Renamed"].alpha',
+        )
+
+
+class BoneCollectionRenameTest(unittest.TestCase):
+    """Bone collection rename remaps collections / collections_all animation and drivers."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        bpy.ops.wm.read_homefile(use_factory_startup=True)
+        self.arm = bpy.data.armatures.new("TestArmature")
+        self.arm_obj = bpy.data.objects.new("TestArmatureObj", self.arm)
+        bpy.context.scene.collection.objects.link(self.arm_obj)
+        self.bcoll = self.arm.collections.new("CollA")
+        self.other = self.arm.collections.new("CollB")
+        self.driver_obj = bpy.data.objects.new("BoneCollDriverCarrier", None)
+        bpy.context.scene.collection.objects.link(self.driver_obj)
+
+    def test_rename_bone_collection_animation_and_driver(self) -> None:
+        # Keyframe via RNA path that versioning prefers (collections_all).
+        self.arm.keyframe_insert(data_path='collections_all["CollA"].is_visible')
+        self.arm.keyframe_insert(data_path='collections_all["CollB"].is_visible')
+        fcurves = _channelbag_fcurves(self.arm)
+        paths = {fcu.data_path for fcu in fcurves}
+        self.assertEqual(
+            paths,
+            {
+                'collections_all["CollA"].is_visible',
+                'collections_all["CollB"].is_visible',
+            },
+        )
+
+        # Also cover the legacy ``collections`` prefix remap used by older files.
+        # keyframe_insert always writes collections_all paths, so insert the legacy
+        # prefix directly on the channelbag.
+        channelbag = self.arm.animation_data.action.layers[0].strips[0].channelbags[0]
+        channelbag.fcurves.new(data_path='collections["CollA"].is_solo')
+        fcurves = _channelbag_fcurves(self.arm)
+
+        fcu = self.driver_obj.driver_add("location", 0)
+        _set_up_driver(fcu.driver, self.arm, 'collections_all["CollA"].is_visible')
+
+        self.bcoll.name = "CollA_Renamed"
+
+        paths = {curve.data_path for curve in fcurves}
+        self.assertEqual(
+            paths,
+            {
+                'collections_all["CollA_Renamed"].is_visible',
+                'collections_all["CollB"].is_visible',
+                'collections["CollA_Renamed"].is_solo',
+            },
+        )
+        self.assertEqual(
+            fcu.driver.variables[0].targets[0].data_path,
+            'collections_all["CollA_Renamed"].is_visible',
+        )
+
+
+class ShaderFxRenameTest(unittest.TestCase):
+    """Grease Pencil shader effect rename remaps object FCurves and drivers."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        bpy.ops.wm.read_homefile(use_factory_startup=True)
+        self.gp = bpy.data.grease_pencils.new("TestGP")
+        self.gp_obj = bpy.data.objects.new("TestGPObj", self.gp)
+        bpy.context.scene.collection.objects.link(self.gp_obj)
+        bpy.context.view_layer.objects.active = self.gp_obj
+        self.fx = self.gp_obj.shader_effects.new("BlurFX", 'FX_BLUR')
+        self.other_fx = self.gp_obj.shader_effects.new("WaveFX", 'FX_WAVE')
+        self.driver_obj = bpy.data.objects.new("ShaderFxDriverCarrier", None)
+        bpy.context.scene.collection.objects.link(self.driver_obj)
+
+    def test_rename_shader_fx_animation_and_driver(self) -> None:
+        self.fx.keyframe_insert("samples")
+        self.other_fx.keyframe_insert("amplitude")
+        fcurves = _channelbag_fcurves(self.gp_obj)
+        paths = {fcu.data_path for fcu in fcurves}
+        self.assertEqual(
+            paths,
+            {
+                'shader_effects["BlurFX"].samples',
+                'shader_effects["WaveFX"].amplitude',
+            },
+        )
+
+        fcu = self.driver_obj.driver_add("location", 0)
+        _set_up_driver(fcu.driver, self.gp_obj, 'shader_effects["BlurFX"].samples')
+
+        self.fx.name = "BlurFX_Renamed"
+
+        paths = {curve.data_path for curve in fcurves}
+        self.assertEqual(
+            paths,
+            {
+                'shader_effects["BlurFX_Renamed"].samples',
+                'shader_effects["WaveFX"].amplitude',
+            },
+        )
+        self.assertEqual(
+            fcu.driver.variables[0].targets[0].data_path,
+            'shader_effects["BlurFX_Renamed"].samples',
+        )
+
+
+class GreasePencilLayerRenameTest(unittest.TestCase):
+    """Grease Pencil layer rename remaps FCurves and driver targets under layers[...]."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        bpy.ops.wm.read_homefile(use_factory_startup=True)
+        self.gp = bpy.data.grease_pencils.new("TestGPAnim")
+        self.layer = self.gp.layers.new("GPLayerA")
+        self.other_layer = self.gp.layers.new("GPLayerB")
+        self.driver_obj = bpy.data.objects.new("GPLayerDriverCarrier", None)
+        bpy.context.scene.collection.objects.link(self.driver_obj)
+
+    def test_rename_gp_layer_animation_and_driver(self) -> None:
+        self.gp.keyframe_insert(data_path='layers["GPLayerA"].opacity')
+        self.gp.keyframe_insert(data_path='layers["GPLayerB"].opacity')
+        fcurves = _channelbag_fcurves(self.gp)
+        paths = {fcu.data_path for fcu in fcurves}
+        self.assertEqual(
+            paths,
+            {'layers["GPLayerA"].opacity', 'layers["GPLayerB"].opacity'},
+        )
+
+        fcu = self.driver_obj.driver_add("location", 0)
+        _set_up_driver(fcu.driver, self.gp, 'layers["GPLayerA"].opacity')
+
+        self.layer.name = "GPLayerA_Renamed"
+
+        paths = {curve.data_path for curve in fcurves}
+        self.assertEqual(
+            paths,
+            {'layers["GPLayerA_Renamed"].opacity', 'layers["GPLayerB"].opacity'},
+        )
+        self.assertEqual(
+            fcu.driver.variables[0].targets[0].data_path,
+            'layers["GPLayerA_Renamed"].opacity',
+        )
+
+
+class ViewLayerRenameTest(unittest.TestCase):
+    """Scene view-layer rename remaps view_layers[...] FCurves and drivers."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        bpy.ops.wm.read_homefile(use_factory_startup=True)
+        self.scene = bpy.context.scene
+        # Factory startup already has one view layer; add a second so remap is selective.
+        self.vl_a = self.scene.view_layers.new("VL_A")
+        self.vl_b = self.scene.view_layers.new("VL_B")
+        self.driver_obj = bpy.data.objects.new("ViewLayerDriverCarrier", None)
+        self.scene.collection.objects.link(self.driver_obj)
+
+    def test_rename_view_layer_animation_and_driver(self) -> None:
+        self.scene.keyframe_insert(data_path='view_layers["VL_A"].use')
+        self.scene.keyframe_insert(data_path='view_layers["VL_B"].use')
+        fcurves = _channelbag_fcurves(self.scene)
+        paths = {fcu.data_path for fcu in fcurves}
+        self.assertEqual(
+            paths,
+            {'view_layers["VL_A"].use', 'view_layers["VL_B"].use'},
+        )
+
+        fcu = self.driver_obj.driver_add("location", 0)
+        _set_up_driver(fcu.driver, self.scene, 'view_layers["VL_A"].use')
+
+        self.vl_a.name = "VL_A_Renamed"
+
+        paths = {curve.data_path for curve in fcurves}
+        self.assertEqual(
+            paths,
+            {'view_layers["VL_A_Renamed"].use', 'view_layers["VL_B"].use'},
+        )
+        self.assertEqual(
+            fcu.driver.variables[0].targets[0].data_path,
+            'view_layers["VL_A_Renamed"].use',
+        )
+
+
 if __name__ == "__main__":
     import sys
     sys.argv = [__file__] + (sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
