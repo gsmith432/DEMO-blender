@@ -3439,7 +3439,10 @@ void BKE_tracking_get_rna_path_prefix_for_track(const MovieTracking *tracking,
   else {
     char object_name_esc[MAX_NAME * 2];
     BLI_str_escape(object_name_esc, tracking_object->name, sizeof(object_name_esc));
-    BLI_snprintf_utf8(rna_path, rna_path_maxncpy, "tracking.objects[\"%s\"]", object_name_esc);
+    /* Must include `.tracks` so prefix sits immediately before the track-name infix,
+     * matching `tracking.objects["…"].tracks["…"]` (same pattern as plane_tracks). */
+    BLI_snprintf_utf8(
+        rna_path, rna_path_maxncpy, "tracking.objects[\"%s\"].tracks", object_name_esc);
   }
 }
 

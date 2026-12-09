@@ -745,6 +745,11 @@ add_blender_test(
 )
 
 add_blender_test(
+  bl_animdata_tracking_annotation_rename
+  --python ${CMAKE_CURRENT_LIST_DIR}/bl_animdata_tracking_annotation_rename.py
+)
+
+add_blender_test(
   bl_animation_nla_strip
   --python ${CMAKE_CURRENT_LIST_DIR}/bl_animation_nla_strip.py
 )
