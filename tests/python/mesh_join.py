@@ -245,6 +245,43 @@ class TestMeshJoin(unittest.TestCase):
         joined = bpy.context.object
         self.assertEqual(joined.data.use_remesh_preserve_volume, False)
 
+    def test_skin_vertices(self):
+        """Skin custom-data must survive object join (#161952)."""
+        bpy.ops.object.select_all(action='SELECT')
+        bpy.ops.object.delete()
+
+        bpy.ops.mesh.primitive_cube_add()
+        cube_1 = bpy.context.view_layer.objects.active
+        bpy.ops.object.modifier_add(type='SKIN')
+        self.assertEqual(len(cube_1.data.skin_vertices), 1)
+        skin_1 = cube_1.data.skin_vertices[0]
+        skin_1.data[0].use_root = True
+        skin_1.data[0].radius = (0.5, 0.6)
+        skin_1.data[1].radius = (0.25, 0.35)
+
+        bpy.ops.mesh.primitive_cube_add()
+        cube_2 = bpy.context.view_layer.objects.active
+        bpy.ops.object.modifier_add(type='SKIN')
+        self.assertEqual(len(cube_2.data.skin_vertices), 1)
+        skin_2 = cube_2.data.skin_vertices[0]
+        skin_2.data[0].use_root = True
+        skin_2.data[0].radius = (0.7, 0.8)
+
+        bpy.ops.object.select_all(action='SELECT')
+        bpy.context.view_layer.objects.active = cube_1
+        bpy.ops.object.join()
+
+        self.assertEqual(len(cube_1.data.skin_vertices), 1)
+        joined_skin = cube_1.data.skin_vertices[0]
+        self.assertEqual(len(joined_skin.data), 16)
+        self.assertTrue(joined_skin.data[0].use_root)
+        self.assertAlmostEqual(joined_skin.data[0].radius[0], 0.5)
+        self.assertAlmostEqual(joined_skin.data[0].radius[1], 0.6)
+        self.assertAlmostEqual(joined_skin.data[1].radius[0], 0.25)
+        self.assertAlmostEqual(joined_skin.data[1].radius[1], 0.35)
+        self.assertAlmostEqual(joined_skin.data[8].radius[0], 0.7)
+        self.assertAlmostEqual(joined_skin.data[8].radius[1], 0.8)
+
 
 if __name__ == '__main__':
     import sys
