@@ -159,6 +159,120 @@ class PoseBoneRenameTest(unittest.TestCase):
             self.assertEqual(fcurve.data_path, f'pose.bones[\"{_BONE_NAME_A}"].location')
 
 
+class NodeRenameTest(unittest.TestCase):
+    """Node rename must remap NodeTree F-Curves and driver targets under nodes[\"…\"]."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        bpy.ops.wm.read_homefile(use_factory_startup=True)
+
+        self.tree = bpy.data.node_groups.new("RenameAnimTree", 'GeometryNodeTree')
+        self.tree.interface.new_socket(name="Geometry", in_out='OUTPUT', socket_type='NodeSocketGeometry')
+        self.node_a = self.tree.nodes.new("GeometryNodeMeshCube")
+        self.node_a.name = "CubeA"
+        self.node_b = self.tree.nodes.new("GeometryNodeMeshGrid")
+        self.node_b.name = "GridB"
+
+        # Second tree with an identically named node: rename must not leak across trees.
+        self.tree_dupli = bpy.data.node_groups.new("RenameAnimTreeDupli", 'GeometryNodeTree')
+        self.tree_dupli.interface.new_socket(
+            name="Geometry", in_out='OUTPUT', socket_type='NodeSocketGeometry')
+        self.node_dupli = self.tree_dupli.nodes.new("GeometryNodeMeshCube")
+        self.node_dupli.name = "CubeA"
+
+    def test_rename_node_updates_fcurve_and_drivers(self) -> None:
+        # `mute` is not animatable; `width` / `hide` are.
+        self.node_a.keyframe_insert("width")
+        action = self.tree.animation_data.action
+        fcurves = action.layers[0].strips[0].channelbags[0].fcurves
+        self.assertEqual(fcurves[0].data_path, 'nodes["CubeA"].width')
+
+        self.node_dupli.keyframe_insert("width")
+        dupli_action = self.tree_dupli.animation_data.action
+        dupli_fcurves = dupli_action.layers[0].strips[0].channelbags[0].fcurves
+        self.assertEqual(dupli_fcurves[0].data_path, 'nodes["CubeA"].width')
+
+        # Same-ID driver on another node, targeting the node that will be renamed.
+        fcu_driver = self.node_b.driver_add("hide")
+        _set_up_driver(fcu_driver.driver, self.tree, 'nodes["CubeA"].width')
+
+        # Cross-ID driver from an unrelated datablock.
+        empty = bpy.data.objects.new("NodeRenameDriverEmpty", None)
+        bpy.context.scene.collection.objects.link(empty)
+        fcu_cross = empty.driver_add("location", 0)
+        _set_up_driver(fcu_cross.driver, self.tree, 'nodes["CubeA"].width')
+
+        self.node_a.name = "CubeRenamed"
+
+        self.assertEqual(fcurves[0].data_path, 'nodes["CubeRenamed"].width')
+        self.assertEqual(
+            fcu_driver.driver.variables[0].targets[0].data_path,
+            'nodes["CubeRenamed"].width',
+        )
+        self.assertEqual(
+            fcu_cross.driver.variables[0].targets[0].data_path,
+            'nodes["CubeRenamed"].width',
+        )
+        self.assertEqual(
+            dupli_fcurves[0].data_path,
+            'nodes["CubeA"].width',
+            "Identically named nodes in another tree must keep their paths",
+        )
+
+
+class GreasePencilDashSegmentRenameTest(unittest.TestCase):
+    """Dash modifier segment rename must remap nested modifiers[\"…\"].segments[\"…\"] paths."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        bpy.ops.wm.read_homefile(use_factory_startup=True)
+
+        gp = bpy.data.grease_pencils.new("DashRenameGP")
+        self.gp_obj = bpy.data.objects.new("DashRenameGPObject", gp)
+        bpy.context.scene.collection.objects.link(self.gp_obj)
+
+        self.mod = self.gp_obj.modifiers.new("DashMod", 'GREASE_PENCIL_DASH')
+        # Default segment exists; rename it to a stable starting name.
+        self.assertGreaterEqual(len(self.mod.segments), 1)
+        self.mod.segments[0].name = "SegA"
+
+    def test_rename_dash_segment_updates_fcurve_and_driver(self) -> None:
+        segment = self.mod.segments["SegA"]
+        segment.keyframe_insert("dash")
+        action = self.gp_obj.animation_data.action
+        fcurves = action.layers[0].strips[0].channelbags[0].fcurves
+        self.assertEqual(fcurves[0].data_path, 'modifiers["DashMod"].segments["SegA"].dash')
+
+        empty = bpy.data.objects.new("DashSegDriverEmpty", None)
+        bpy.context.scene.collection.objects.link(empty)
+        fcu_cross = empty.driver_add("location", 0)
+        _set_up_driver(
+            fcu_cross.driver,
+            self.gp_obj,
+            'modifiers["DashMod"].segments["SegA"].dash',
+        )
+
+        # Also keyframe a sibling property on the same segment so only the
+        # collection name infix is rewritten, not the whole path prefix.
+        segment.keyframe_insert("gap")
+
+        segment.name = "SegRenamed"
+
+        channelbag = self.gp_obj.animation_data.action.layers[0].strips[0].channelbags[0]
+        paths = {fc.data_path for fc in channelbag.fcurves}
+        self.assertEqual(
+            paths,
+            {
+                'modifiers["DashMod"].segments["SegRenamed"].dash',
+                'modifiers["DashMod"].segments["SegRenamed"].gap',
+            },
+        )
+        self.assertEqual(
+            fcu_cross.driver.variables[0].targets[0].data_path,
+            'modifiers["DashMod"].segments["SegRenamed"].dash',
+        )
+
+
 if __name__ == "__main__":
     import sys
     sys.argv = [__file__] + (sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
