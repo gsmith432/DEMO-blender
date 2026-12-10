@@ -429,6 +429,11 @@ add_blender_test(
   --python ${CMAKE_CURRENT_LIST_DIR}/bl_rna_accessors.py
 )
 
+add_blender_test(
+  bl_rna_meta_array_access
+  --python ${CMAKE_CURRENT_LIST_DIR}/bl_rna_meta_array_access.py
+)
+
 # ------------------------------------------------------------------------------
 # BLEND IO & LINKING
 # ------------------------------------------------------------------------------
