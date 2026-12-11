@@ -2510,18 +2510,20 @@ static void rna_GreasePencilDashModifierSegment_name_set(PointerRNA *ptr, const 
 
   const std::string oldname = dash_segment->name;
   STRNCPY_UTF8(dash_segment->name, value);
+  /* Use the in-place overload; the string-returning overload must be assigned by the caller. */
   BLI_uniquename_cb(
-      [dmd, dash_segment](const StringRef name) {
+      [dmd, dash_segment](const StringRefNull name) {
         for (const GreasePencilDashModifierSegment &ds : dmd->segments()) {
-          if (&ds != dash_segment && ds.name == name) {
+          if (&ds != dash_segment && STREQ(ds.name, name.c_str())) {
             return true;
           }
         }
         return false;
       },
+      DATA_("Segment"),
       '.',
-      dash_segment->name);
-
+      dash_segment->name,
+      sizeof(dash_segment->name));
   /* Fix all the animation data which may link to this. */
   char name_esc[sizeof(dmd->modifier.name) * 2];
   BLI_str_escape(name_esc, dmd->modifier.name, sizeof(name_esc));
@@ -2619,18 +2621,20 @@ static void rna_GreasePencilTimeModifierSegment_name_set(PointerRNA *ptr, const 
 
   const std::string oldname = segment->name;
   STRNCPY_UTF8(segment->name, value);
+  /* Use the in-place overload; the string-returning overload must be assigned by the caller. */
   BLI_uniquename_cb(
-      [tmd, segment](const StringRef name) {
+      [tmd, segment](const StringRefNull name) {
         for (const GreasePencilTimeModifierSegment &ds : tmd->segments()) {
-          if (&ds != segment && ds.name == name) {
+          if (&ds != segment && STREQ(ds.name, name.c_str())) {
             return true;
           }
         }
         return false;
       },
+      DATA_("Segment"),
       '.',
-      segment->name);
-
+      segment->name,
+      sizeof(segment->name));
   /* Fix all the animation data which may link to this. */
   char name_esc[sizeof(tmd->modifier.name) * 2];
   BLI_str_escape(name_esc, tmd->modifier.name, sizeof(name_esc));

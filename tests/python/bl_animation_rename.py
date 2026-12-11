@@ -159,6 +159,178 @@ class PoseBoneRenameTest(unittest.TestCase):
             self.assertEqual(fcurve.data_path, f'pose.bones[\"{_BONE_NAME_A}"].location')
 
 
+class GreasePencilTimeSegmentRenameTest(unittest.TestCase):
+    """Time modifier segment rename must remap nested modifiers[\"…\"].segments[\"…\"] paths.
+
+    Also locks the in-place `BLI_uniquename_cb` overload used by
+    `rna_GreasePencilTimeModifierSegment_name_set` (the string-returning overload was
+    previously called and its result discarded, allowing duplicate segment names).
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        bpy.ops.wm.read_homefile(use_factory_startup=True)
+
+        gp = bpy.data.grease_pencils.new("TimeRenameGP")
+        self.gp_obj = bpy.data.objects.new("TimeRenameGPObject", gp)
+        bpy.context.scene.collection.objects.link(self.gp_obj)
+        bpy.context.view_layer.objects.active = self.gp_obj
+
+        self.mod = self.gp_obj.modifiers.new("TimeMod", 'GREASE_PENCIL_TIME')
+        self.assertGreaterEqual(len(self.mod.segments), 1)
+        self.mod.segments[0].name = "SegA"
+
+    def test_rename_time_segment_updates_fcurve_and_driver(self) -> None:
+        segment = self.mod.segments["SegA"]
+        segment.keyframe_insert("segment_start")
+        action = self.gp_obj.animation_data.action
+        fcurves = action.layers[0].strips[0].channelbags[0].fcurves
+        self.assertEqual(
+            fcurves[0].data_path,
+            'modifiers["TimeMod"].segments["SegA"].segment_start',
+        )
+
+        empty = bpy.data.objects.new("TimeSegDriverEmpty", None)
+        bpy.context.scene.collection.objects.link(empty)
+        fcu_cross = empty.driver_add("location", 0)
+        _set_up_driver(
+            fcu_cross.driver,
+            self.gp_obj,
+            'modifiers["TimeMod"].segments["SegA"].segment_start',
+        )
+
+        # Sibling property on the same segment: only the name infix should rewrite.
+        segment.keyframe_insert("segment_end")
+        segment.keyframe_insert("segment_repeat")
+
+        segment.name = "SegRenamed"
+
+        channelbag = self.gp_obj.animation_data.action.layers[0].strips[0].channelbags[0]
+        paths = {fc.data_path for fc in channelbag.fcurves}
+        self.assertEqual(
+            paths,
+            {
+                'modifiers["TimeMod"].segments["SegRenamed"].segment_start',
+                'modifiers["TimeMod"].segments["SegRenamed"].segment_end',
+                'modifiers["TimeMod"].segments["SegRenamed"].segment_repeat',
+            },
+        )
+        self.assertEqual(
+            fcu_cross.driver.variables[0].targets[0].data_path,
+            'modifiers["TimeMod"].segments["SegRenamed"].segment_start',
+        )
+
+    def test_rename_time_segment_uniquifies_against_sibling(self) -> None:
+        """Collision with an existing sibling name must uniquify and remap to the final name."""
+        bpy.ops.object.grease_pencil_time_modifier_segment_add(modifier="TimeMod")
+        self.assertEqual(len(self.mod.segments), 2)
+        self.mod.segments[1].name = "SegB"
+
+        segment_a = self.mod.segments["SegA"]
+        segment_a.keyframe_insert("segment_start")
+        channelbag = self.gp_obj.animation_data.action.layers[0].strips[0].channelbags[0]
+        self.assertEqual(
+            channelbag.fcurves[0].data_path,
+            'modifiers["TimeMod"].segments["SegA"].segment_start',
+        )
+
+        # Requested name collides with SegB → uniquename yields SegB.001 (or similar).
+        segment_a.name = "SegB"
+        final_name = segment_a.name
+        self.assertNotEqual(final_name, "SegB")
+        self.assertTrue(final_name.startswith("SegB"))
+        self.assertEqual(
+            {seg.name for seg in self.mod.segments},
+            {"SegB", final_name},
+        )
+        self.assertEqual(
+            channelbag.fcurves[0].data_path,
+            f'modifiers["TimeMod"].segments["{final_name}"].segment_start',
+        )
+
+    def test_add_time_segment_uniquifies_default_name(self) -> None:
+        self.mod.segments[0].name = "Segment"
+        bpy.ops.object.grease_pencil_time_modifier_segment_add(modifier="TimeMod")
+        bpy.ops.object.grease_pencil_time_modifier_segment_add(modifier="TimeMod")
+        names = [seg.name for seg in self.mod.segments]
+        self.assertEqual(len(names), 3)
+        self.assertEqual(len(set(names)), 3, f"duplicate segment names: {names}")
+
+
+class GreasePencilDashSegmentUniquenameTest(unittest.TestCase):
+    """Dash segment add/rename must uniquify names (same discarded-uniquename bug class)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        bpy.ops.wm.read_homefile(use_factory_startup=True)
+
+        gp = bpy.data.grease_pencils.new("DashUniqueGP")
+        self.gp_obj = bpy.data.objects.new("DashUniqueGPObject", gp)
+        bpy.context.scene.collection.objects.link(self.gp_obj)
+        bpy.context.view_layer.objects.active = self.gp_obj
+
+        self.mod = self.gp_obj.modifiers.new("DashMod", 'GREASE_PENCIL_DASH')
+        self.assertGreaterEqual(len(self.mod.segments), 1)
+        self.mod.segments[0].name = "SegA"
+
+    def test_rename_dash_segment_uniquifies_against_sibling(self) -> None:
+        bpy.ops.object.grease_pencil_dash_modifier_segment_add(modifier="DashMod")
+        self.assertEqual(len(self.mod.segments), 2)
+        self.mod.segments[1].name = "SegB"
+
+        segment_a = self.mod.segments["SegA"]
+        segment_a.keyframe_insert("dash")
+        channelbag = self.gp_obj.animation_data.action.layers[0].strips[0].channelbags[0]
+
+        segment_a.name = "SegB"
+        final_name = segment_a.name
+        self.assertNotEqual(final_name, "SegB")
+        self.assertEqual(
+            channelbag.fcurves[0].data_path,
+            f'modifiers["DashMod"].segments["{final_name}"].dash',
+        )
+
+    def test_add_dash_segment_uniquifies_default_name(self) -> None:
+        # Reset first segment to the DNA default so add must suffix.
+        self.mod.segments[0].name = "Segment"
+        bpy.ops.object.grease_pencil_dash_modifier_segment_add(modifier="DashMod")
+        bpy.ops.object.grease_pencil_dash_modifier_segment_add(modifier="DashMod")
+        names = [seg.name for seg in self.mod.segments]
+        self.assertEqual(len(names), 3)
+        self.assertEqual(len(set(names)), 3, f"duplicate segment names: {names}")
+
+
+class GreasePencilTimeFrameRangeClampTest(unittest.TestCase):
+    """Custom range setters must keep frame_start/frame_end ordered after assignment."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        bpy.ops.wm.read_homefile(use_factory_startup=True)
+
+        gp = bpy.data.grease_pencils.new("TimeClampGP")
+        self.gp_obj = bpy.data.objects.new("TimeClampGPObject", gp)
+        bpy.context.scene.collection.objects.link(self.gp_obj)
+        self.mod = self.gp_obj.modifiers.new("TimeClamp", 'GREASE_PENCIL_TIME')
+        self.mod.frame_start = 10
+        self.mod.frame_end = 50
+
+    def test_raising_start_past_end_snaps_end(self) -> None:
+        self.mod.frame_start = 80
+        self.assertEqual(self.mod.frame_start, 80)
+        self.assertEqual(self.mod.frame_end, 80)
+
+    def test_lowering_end_past_start_snaps_start(self) -> None:
+        self.mod.frame_end = 5
+        self.assertEqual(self.mod.frame_end, 5)
+        self.assertEqual(self.mod.frame_start, 5)
+
+    def test_ordered_assignment_preserves_range(self) -> None:
+        self.mod.frame_start = 20
+        self.mod.frame_end = 40
+        self.assertEqual(self.mod.frame_start, 20)
+        self.assertEqual(self.mod.frame_end, 40)
+
+
 if __name__ == "__main__":
     import sys
     sys.argv = [__file__] + (sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
