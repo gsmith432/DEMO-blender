@@ -3655,18 +3655,20 @@ static wmOperatorStatus dash_modifier_segment_add_exec(bContext *C, wmOperator *
   /* Create the new segment. */
   GreasePencilDashModifierSegment *ds = &new_segments[new_active_index];
   *ds = GreasePencilDashModifierSegment();
+  /* Use the in-place overload; the string-returning overload must be assigned by the caller. */
   BLI_uniquename_cb(
-      [&](const StringRef name) {
-        for (const GreasePencilDashModifierSegment &ds : dmd->segments()) {
-          if (STREQ(ds.name, name.data())) {
+      [&](const StringRefNull name) {
+        for (const GreasePencilDashModifierSegment &segment : dmd->segments()) {
+          if (STREQ(segment.name, name.c_str())) {
             return true;
           }
         }
         return false;
       },
+      DATA_("Segment"),
       '.',
-      ds->name);
-
+      ds->name,
+      sizeof(ds->name));
   MEM_SAFE_DELETE(dmd->segments_array);
   dmd->segments_array = new_segments;
   dmd->segments_num++;
@@ -3889,18 +3891,20 @@ static wmOperatorStatus time_modifier_segment_add_exec(bContext *C, wmOperator *
   /* Create the new segment. */
   GreasePencilTimeModifierSegment *segment = &new_segments[new_active_index];
   *segment = GreasePencilTimeModifierSegment();
+  /* Use the in-place overload; the string-returning overload must be assigned by the caller. */
   BLI_uniquename_cb(
-      [&](const StringRef name) {
-        for (const GreasePencilTimeModifierSegment &segment : tmd->segments()) {
-          if (STREQ(segment.name, name.data())) {
+      [&](const StringRefNull name) {
+        for (const GreasePencilTimeModifierSegment &existing : tmd->segments()) {
+          if (STREQ(existing.name, name.c_str())) {
             return true;
           }
         }
         return false;
       },
+      DATA_("Segment"),
       '.',
-      segment->name);
-
+      segment->name,
+      sizeof(segment->name));
   MEM_SAFE_DELETE(tmd->segments_array);
   tmd->segments_array = new_segments;
   tmd->segments_num++;
